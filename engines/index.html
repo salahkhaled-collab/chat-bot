@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Car engines in 3D</title>
+<meta name="claude:search" content="Interactive 3D car engine explainer. Pick an inline-4, V6, V8 or boxer engine, watch it run, slow it down, turn the crank by hand, pull it apart and tap any part to read what it does. Steel engine parts on a workshop-yellow page, with a coloured firing-order chart. Also: engine simulator, exploded view, four-stroke cycle animation.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light;--bg:#f6bd16;--ink:#17160f;--paper:#fffdf5;--line:#17160f33;--power:#e2341d;--exhaust:#6d6a63;--intake:#1c74d4;--compression:#7a3fb0}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,48px)}h2{font-size:34px}h3{font-size:24px}p{margin:0}
+.wrap{max-width:1320px;margin:auto;padding-inline:max(16px,3vw)}
+header{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;justify-content:space-between;padding-block:18px 10px}
+button{font:600 16px Barlow,system-ui,sans-serif;color:inherit;background:none;border:2px solid var(--ink);border-radius:6px;min-height:44px;padding:6px 14px;cursor:pointer}
+button:hover{background:#17160f1a}
+button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+:focus-visible{outline:3px solid var(--intake);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:24px;align-items:stretch}
+#stage{position:relative;height:clamp(380px,62vh,640px)}
+#stage canvas{display:block;position:absolute;inset:0;cursor:grab}
+#msg{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px}
+#zoom{position:absolute;right:0;bottom:0;display:flex;gap:6px}
+#zoom button{width:44px;padding:0;font-size:22px}
+aside{background:var(--paper);border-radius:10px;padding:20px;display:flex;flex-direction:column;gap:12px}
+aside dl{margin:0;display:grid;gap:10px}aside dt{font-weight:600}aside dd{margin:0}
+aside select{margin-top:auto}
+select{font:500 16px Barlow,system-ui,sans-serif;width:100%;min-height:44px;border:2px solid var(--ink);border-radius:6px;background:var(--paper);color:var(--ink);padding:0 10px}
+.controls{display:grid;grid-template-columns:auto repeat(2,minmax(0,1fr)) auto;gap:12px 28px;align-items:end;padding-block:18px}
+label,.lab{display:block;font-weight:600}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--ink);cursor:pointer}
+#play{min-width:104px}
+.dark{background:var(--ink);color:var(--paper);padding-block:26px 32px}
+.dark .wrap{display:grid;gap:14px}
+.key{display:flex;flex-wrap:wrap;gap:4px 20px}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:7px;vertical-align:-2px}
+#chart{position:relative}#rows{display:grid;gap:4px}
+#chart .cyl{display:grid;grid-template-columns:124px minmax(0,1fr);align-items:center;gap:10px;font-size:14px;line-height:20px}
+#chart .bar{height:20px;overflow:hidden;border-radius:3px}
+#chart .bar div{width:200%;height:100%}
+#scrub{position:absolute;top:0;bottom:0;left:134px;right:0}
+#scrub input{position:absolute;inset:0;height:100%;opacity:0}
+#scrub:focus-within{outline:3px solid #fff;outline-offset:3px}
+#head{position:absolute;top:-6px;bottom:-6px;width:4px;margin-left:-2px;background:#fff;box-shadow:0 0 0 2px var(--ink);pointer-events:none}
+.strokes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));color:#fff}
+.strokes button{border:0;border-radius:0;color:#fff;text-align:left;font-weight:400;padding:28px max(16px,2.4vw) 34px;display:flex;flex-direction:column;gap:8px;justify-content:flex-start}
+.strokes button:hover{filter:brightness(1.1)}.strokes button:focus-visible{outline-offset:-6px;outline-color:#fff}
+.strokes h3{font-size:30px}
+.strokes u{margin-top:auto;font-weight:600;padding-top:8px}
+footer{padding-block:28px 40px}footer p{max-width:70ch}
+@media(max-width:960px){.app{grid-template-columns:minmax(0,1fr)}.controls{grid-template-columns:repeat(2,minmax(0,1fr))}.strokes{grid-template-columns:repeat(2,minmax(0,1fr))}#stage{height:clamp(340px,54vh,520px)}}
+@media(max-width:520px){.strokes{grid-template-columns:minmax(0,1fr)}.controls{grid-template-columns:minmax(0,1fr)}#chart .cyl{grid-template-columns:22px minmax(0,1fr)}#chart .cyl b{display:none}#scrub{left:32px}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<header class="wrap">
+  <h1>See how a car engine works</h1>
+  <nav class="row" id="tabs" aria-label="Engine type"></nav>
+</header>
+
+<main>
+<div class="wrap">
+  <div class="app">
+    <div id="stage">
+      <p id="msg">Loading the 3D engine…</p>
+      <div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
+    </div>
+    <aside aria-live="polite">
+      <h2 id="pname"></h2>
+      <p id="ptext"></p>
+      <dl id="pmore"><div><dt>Works with</dt><dd id="pwith"></dd></div><div><dt>When it fails</dt><dd id="pfail"></dd></div></dl>
+      <button id="clear" hidden>Back to whole engine</button>
+      <label for="pick" style="margin-top:auto">Tap a part, or choose one</label>
+      <select id="pick" style="margin-top:0"></select>
+    </aside>
+  </div>
+  <div class="controls">
+    <button id="play">Pause</button>
+    <div><label for="speed">Speed: <span id="rpm"></span></label><input type="range" id="speed" min="2" max="120" value="20"></div>
+    <div><label for="explode">Take it apart</label><input type="range" id="explode" min="0" max="100" value="0"></div>
+    <div><span class="lab">Casing</span><div class="row" id="casing"><button data-v="0">Off</button><button data-v="0.13" aria-pressed="true">Clear</button><button data-v="1">Solid</button></div></div>
+  </div>
+</div>
+
+<section class="dark"><div class="wrap">
+  <h2 id="ctitle"></h2>
+  <div class="key" id="key"></div>
+  <div id="chart"><div id="rows"></div><div id="scrub"><input type="range" id="crank" min="0" max="719" value="0" aria-label="Turn the crank by hand"><div id="head"></div></div></div>
+  <p>Drag across the chart to turn the crank by hand. The full width is one cycle: two turns of the crank.</p>
+</div></section>
+
+<section class="strokes" id="strokes" aria-label="The four strokes"></section>
+</main>
+
+<footer class="wrap"><p>Simplified for clarity: every engine here has twin overhead cams, a chain drive and four valves per cylinder, and proportions are typical, not copied from one model. Many real V8s use pushrods instead. A real engine idles at about 800 rpm, far too fast to follow by eye.</p></footer>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const fail = (e) => { console.error(e); $('msg').hidden = false; $('msg').textContent = 'The 3D view could not start. Check the connection, or try a browser with WebGL turned on.'; };
+try {
+const [THREE, { OrbitControls }, { RoomEnvironment }, { toCreasedNormals }, E] = await Promise.all([
+  import('three'), import('three/addons/controls/OrbitControls.js'), import('three/addons/environments/RoomEnvironment.js'),
+  import('three/addons/utils/BufferGeometryUtils.js'), import('./engine.js')]);
+const { ENGINES, STROKES, R, L, LIFT, CAM_BASE, EX_PEAK, IN_PEAK } = E;
+const PI = Math.PI, rad = (d) => (d * PI) / 180;
+const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COLOURS = ['--power', '--exhaust', '--intake', '--compression'].map(css);
+
+// colour, metalness, roughness, name, job, works with, failure
+const PARTS = {
+  piston: [0xd9dce0, 1, .32, 'Piston', 'A metal plug that slides in the cylinder. Burning fuel shoves it down, and that shove is where all the engine’s power comes from.', 'Cylinder, piston rings, connecting rod', 'A melted or cracked piston loses compression, so that cylinder goes weak and smoky.'],
+  rings: [0x3a3d42, 1, .4, 'Piston rings', 'Springy rings around the piston. The upper two seal the burning gas above; the lowest one scrapes oil off the wall.', 'Piston, cylinder', 'Worn rings let oil into the fire: blue smoke and an engine that keeps needing oil.'],
+  rod: [0x9aa3ad, 1, .38, 'Connecting rod', 'Links the piston to the crankshaft. Its top end moves straight up and down while its bottom end goes round in a circle.', 'Piston, crankshaft', 'A worn bearing knocks. A snapped rod can punch a hole through the block.'],
+  crank: [0x7d858e, 1, .34, 'Crankshaft', 'Turns the pistons’ up-and-down push into rotation, like the pedals on a bike. The heavy lobes balance the weight of the pistons and rods.', 'Connecting rods, flywheel, timing chain', 'Without oil its bearings seize within minutes, and the engine locks solid.'],
+  flywheel: [0x565c64, 1, .45, 'Flywheel', 'A heavy disc that stores spin between power strokes and keeps the crank turning smoothly. The starter motor turns its toothed edge.', 'Crankshaft, clutch, starter motor', 'Worn teeth make the starter grind. A warped face makes the clutch judder.'],
+  cam: [0xc98a3c, 1, .32, 'Camshafts', 'Shafts with egg-shaped lobes. Each lobe pushes a valve open at the right moment. They turn once for every two turns of the crank.', 'Valves, timing chain', 'A worn lobe opens its valve too little, so the engine ticks and loses power.'],
+  valve: [0xe8e4da, 1, .25, 'Valves', 'The doors of the cylinder. Intake valves let air and fuel in, exhaust valves let burnt gas out. Both stay shut while the fuel burns.', 'Camshafts, valve springs, ports', 'A burnt valve cannot seal, so its cylinder misfires.'],
+  spring: [0x2f6b4f, .6, .4, 'Valve springs', 'Snap each valve shut after the cam lobe has passed.', 'Valves, camshafts', 'A broken spring lets the valve hang open, where the piston may hit it.'],
+  plug: [0xffffff, .1, .35, 'Spark plug', 'Makes the spark that lights the squeezed air and fuel, just before the piston reaches the top.', 'Cylinder head, ignition coil', 'A worn plug misfires: rough idle, poor economy, hard starting.'],
+  chain: [0x25272b, .9, .45, 'Timing chain', 'Ties the crankshaft to the camshafts so the valves always open in step with the pistons. Cam sprockets have twice the teeth, so they turn at half speed.', 'Crankshaft, camshafts', 'If it slips or snaps, pistons can hit open valves and wreck the engine.'],
+  port: [0x8d5a48, .5, .55, 'Intake and exhaust ports', 'The pipes that bring fresh air in on one side and carry burnt gas out on the other.', 'Valves, manifolds', 'Carbon build-up chokes the flow and costs power.'],
+  block: [0xb9281c, .25, .4, 'Engine block', 'The main casting. It holds the cylinders the pistons slide in and carries the crankshaft in the crankcase below. Real blocks also have coolant passages around the cylinders.', 'Pistons, crankshaft, cylinder head', 'Coolant that freezes, or severe overheating, can crack it.'],
+  head: [0xc9ccd0, .8, .4, 'Cylinder head', 'The lid of the cylinders. It seals the top of the combustion chamber and holds the valves, spark plugs and camshafts.', 'Engine block, valves, spark plugs', 'Overheating warps it and blows the gasket, so coolant and oil mix.'],
+  sump: [0x3b3f45, .6, .5, 'Oil pan', 'The tank at the bottom that catches the oil. A pump sends it back up to every moving part.', 'Crankcase, oil pump', 'A leak or low level starves the bearings, the quickest way to kill an engine.'],
+};
+const CASING = ['block', 'head', 'sump'];
+const STROKE_TEXT = [
+  'The spark lights the mixture. Hot gas expands and drives the piston down. Both valves are shut. This is the only stroke that makes power.',
+  'The exhaust valves open and the rising piston pushes the burnt gas out.',
+  'The intake valves open and the falling piston sucks in fresh air and fuel.',
+  'All the valves are shut. The rising piston squeezes the mixture to about a tenth of its volume, so it burns harder.'];
+
+// ---- scene
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+stage.prepend(renderer.domElement);
+renderer.domElement.setAttribute('role', 'img');
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(6, 12, 9); scene.add(sun);
+const camera = new THREE.PerspectiveCamera(32, 1, .1, 200);
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true; orbit.enablePan = false; orbit.enableZoom = false;
+renderer.domElement.style.touchAction = 'pan-y'; // sideways drag turns the engine, up and down still scrolls the page
+
+const mats = {};
+for (const [k, [color, metalness, roughness]] of Object.entries(PARTS)) mats[k] = new THREE.MeshStandardMaterial({ color, metalness, roughness, side: THREE.DoubleSide });
+const gasMats = COLOURS.map((c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .62, depthWrite: false }));
+const sparkMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+// ---- geometry helpers. The crank runs along x.
+const alongX = (len, r, seg = 40) => new THREE.CylinderGeometry(r, r, len, seg).rotateZ(PI / 2);
+const slab = (shape, depth, bevel = 0) => toCreasedNormals(new THREE.ExtrudeGeometry(shape, { depth: depth - 2 * bevel, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 40 }).translate(0, 0, bevel - depth / 2).rotateY(PI / 2), .6);
+const lathe = (pts, seg = 56) => toCreasedNormals(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg), .6);
+const hole = (x, y, r) => new THREE.Path().absarc(x, y, r, 0, 2 * PI, true);
+const gear = (r, teeth, h) => new THREE.Shape(Array.from({ length: teeth * 4 }, (_, i) => { const a = (i / (teeth * 4)) * 2 * PI, q = r + (i % 4 < 2 ? h : 0); return new THREE.Vector2(q * Math.cos(a), q * Math.sin(a)); }));
+
+const BORE = .85, DECK = 3.57, CAM_Z = .46, CAM_Y = 4.6 + CAM_BASE, GEAR = .2;
+const shapes = {
+  web() { const s = new THREE.Shape(); s.absarc(0, 0, .95, PI + .3, 2 * PI - .3, false); s.absarc(0, R, .38, 0, PI, false); s.closePath(); return s; },
+  rod() { const s = new THREE.Shape(); s.absarc(0, 0, .4, PI / 2 + .4, 2.5 * PI - .4, false); s.absarc(0, L, .26, -.9, PI + .9, false); s.closePath(); s.holes.push(hole(0, 0, .25), hole(0, L, .13)); return s; },
+  lobe: () => new THREE.Shape(E.camOutline().map(([x, y]) => new THREE.Vector2(x, y))),
+};
+class Coil extends THREE.Curve { getPoint(t, v = new THREE.Vector3()) { const a = t * 10 * PI; return v.set(.15 * Math.cos(a), t * .52, .15 * Math.sin(a)); } }
+
+// ---- build one engine
+let engine, spec, moving;
+const state = { crank: 40, rpm: 20, apart: 0, playing: !matchMedia('(prefers-reduced-motion:reduce)').matches, part: null, casing: .13 };
+
+function build(key) {
+  if (engine) { engine.traverse((o) => o.geometry?.dispose()); scene.remove(engine); }
+  spec = ENGINES[key]; engine = new THREE.Group(); scene.add(engine);
+  moving = { cyl: [], heads: [], cams: [], gears: [], chains: [], crank: new THREE.Group(), sump: null };
+  const mesh = (part, geo, parent, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mats[part]); m.position.set(x, y, z); m.userData.part = part; parent.add(m); return m; };
+  const xs = spec.x, xMin = Math.min(...xs), xMax = Math.max(...xs);
+  const front = xMin - 1.5, back = xMax + 1.25, len = back - front - .35, mid = (back + front + .35) / 2;
+
+  // crankshaft: a pin per cylinder, webs either side, main journals in the gaps
+  const crank = moving.crank; engine.add(crank);
+  const webAt = [], webGeo = slab(shapes.web(), .12, .02);
+  xs.forEach((x, i) => {
+    const pin = rad(E.pinAngle(spec, i));
+    mesh('crank', alongX(.42, .24), crank, x, R * Math.cos(pin), R * Math.sin(pin));
+    for (const wx of [x - .25, x + .25]) {
+      const shared = xs.some((o, j) => j !== i && Math.abs(o - wx) < .2 && E.pinAngle(spec, j) === E.pinAngle(spec, i));
+      if (!shared) { mesh('crank', webGeo, crank, wx).rotation.x = pin; webAt.push(wx); }
+    }
+  });
+  webAt.sort((a, b) => a - b);
+  let from = front - .15;
+  for (const w of [...webAt, back]) {
+    const inside = xs.some((x) => x > from && x < w);
+    if (!inside && w - from > .02) mesh('crank', alongX(w - from, from < xMin - 1 ? .16 : .26), crank, (w + from) / 2);
+    from = w;
+  }
+  const fly = gear(1.42, 90, .06); fly.holes.push(...[0, 1, 2, 3, 4, 5].map((i) => hole(.95 * Math.cos(i * PI / 3), .95 * Math.sin(i * PI / 3), .14)));
+  mesh('flywheel', slab(fly, .24, .02), crank, back + .1);
+
+  // crankcase and oil pan
+  const caseGeo = new THREE.CylinderGeometry(1.6, 1.6, len, 56, 1, false).rotateZ(PI / 2);
+  mesh('block', caseGeo, engine, mid);
+  moving.sump = mesh('sump', new THREE.BoxGeometry(len * .92, .8, 2), engine, mid, -1.75);
+
+  const pistonGeo = lathe([[0, .3], [.68, .3], [.68, -.42], [.82, -.42], [.82, .11], [.76, .11], [.76, .16], [.82, .16], [.82, .2], [.76, .2], [.76, .25], [.82, .25], [.82, .29], [.76, .29], [.76, .34], [.82, .34], [.82, .45], [0, .45]]);
+  const ringGeo = lathe([[.77, .115], [.84, .115], [.84, .155], [.77, .155], [.77, .115]]);
+  const rodGeo = slab(shapes.rod(), .26, .03), wristGeo = alongX(1.2, .13, 24);
+  const valveGeo = lathe([[0, 0], [.24, 0], [.24, .04], [.1, .13], [.045, .25], [.045, .96], [.17, .96], [.17, 1.03], [0, 1.03]], 28);
+  const springGeo = new THREE.TubeGeometry(new Coil(), 110, .025, 6), lobeGeo = slab(shapes.lobe(), .26, .015);
+  const plugGeo = lathe([[0, 0], [.03, 0], [.03, .06], [.09, .06], [.09, .4], [.15, .4], [.15, .55], [.08, .55], [.06, 1.3], [0, 1.3]], 20);
+  const gasGeo = new THREE.CylinderGeometry(BORE - .02, BORE - .02, 1, 48).translate(0, .5, 0);
+
+  [...new Set(spec.bank)].forEach((tilt) => {
+    const bank = new THREE.Group(); bank.rotation.x = rad(tilt); engine.add(bank);
+    const head = new THREE.Group(), cams = new THREE.Group(); bank.add(head, cams);
+    moving.heads.push(head); moving.cams.push(cams);
+    const mine = xs.map((x, i) => [x, i]).filter(([, i]) => spec.bank[i] === tilt);
+    const a = mine[0][0] - 1.05, b = mine.at(-1)[0] + 1.05, w = b - a, c = (a + b) / 2;
+    const inSide = tilt > 0 ? -1 : 1; // intake sits in the valley of a V, and on top of a boxer
+
+    const plan = new THREE.Shape([[a, -1.08], [b, -1.08], [b, 1.08], [a, 1.08]].map((p) => new THREE.Vector2(...p)));
+    plan.holes = mine.map(([x]) => hole(x, 0, BORE));
+    mesh('block', toCreasedNormals(new THREE.ExtrudeGeometry(plan, { depth: DECK - 1.5, bevelEnabled: false, curveSegments: 40 }).rotateX(-PI / 2), .6), bank, 0, 1.5);
+    mesh('head', new THREE.BoxGeometry(w, .9, 2.16), head, c, DECK + .47);
+    mesh('head', new THREE.CapsuleGeometry(.62, w - 1.24, 6, 24).rotateZ(PI / 2).scale(1, .95, 1.72), cams, c, CAM_Y);
+
+    const fx = front + (tilt > 0 ? .22 : 0); // the two chains of a V run side by side
+    for (const [side, peak] of [[inSide, IN_PEAK], [-inSide, EX_PEAK]]) {
+      const shaft = new THREE.Group(); shaft.position.set(0, CAM_Y, side * CAM_Z); cams.add(shaft);
+      mesh('cam', alongX(b - .1 - fx, .13, 24), shaft, (b - .1 + fx) / 2);
+      mesh('chain', slab(gear(GEAR * 2 - .03, 28, .05), .1), shaft, fx);
+      moving.gears.push(shaft);
+      for (const [x, i] of mine) for (const dx of [-.34, .34]) {
+        const v = mesh('valve', valveGeo, head, x + dx, DECK, side * CAM_Z);
+        const s = mesh('spring', springGeo, head, x + dx, DECK + .42, side * CAM_Z);
+        const lobe = mesh('cam', lobeGeo, cams, x + dx, CAM_Y, side * CAM_Z);
+        moving.cyl.push({ kind: 'valve', i, peak, v, s, lobe });
+      }
+      for (const [x] of mine) mesh('port', new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, .14, .62], [0, .2, .95], [0, .42, 1.4], [0, .5, 1.75]].map(([X, y, z]) => new THREE.Vector3(X, y, z * side))), 20, .17, 16), head, x, DECK);
+    }
+    mesh('chain', slab(gear(GEAR - .03, 14, .05), .1), crank, fx);
+
+    for (const [x, i] of mine) {
+      const piston = mesh('piston', pistonGeo, bank, x), rod = mesh('rod', rodGeo, bank, x);
+      for (const dy of [0, .09, .18]) mesh('rings', ringGeo, piston, 0, dy);
+      mesh('piston', wristGeo, piston);
+      mesh('plug', plugGeo, head, x, DECK - .06);
+      const gas = new THREE.Mesh(gasGeo, gasMats[0]); gas.position.x = x; bank.add(gas);
+      const spark = new THREE.Mesh(new THREE.SphereGeometry(.13, 16, 12), sparkMat); spark.position.set(x, DECK - .08, 0); bank.add(spark);
+      moving.cyl.push({ kind: 'piston', i, piston, rod, gas, spark });
+    }
+
+    // timing chain: a loop pulled tight round the three sprockets
+    const pts = [[0, 0, GEAR], [CAM_Y, CAM_Z, GEAR * 2], [CAM_Y, -CAM_Z, GEAR * 2]].flatMap(([y, z, r]) => Array.from({ length: 48 }, (_, k) => [z + (r + .02) * Math.cos(k * PI / 24), y + (r + .02) * Math.sin(k * PI / 24)]));
+    const loop = hull(pts); loop.push(loop[0]);
+    const at = [0]; for (let k = 1; k < loop.length; k++) at.push(at[k - 1] + Math.hypot(loop[k][0] - loop[k - 1][0], loop[k][1] - loop[k - 1][1]));
+    const total = at.at(-1), n = Math.round(total / .13);
+    const links = new THREE.InstancedMesh(new THREE.BoxGeometry(.13, .06, .1), mats.chain, n);
+    links.userData.part = 'chain'; links.frustumCulled = false; links.position.x = fx; bank.add(links);
+    moving.chains.push({ links, loop, at, total, n });
+  });
+
+  // aim the camera
+  const box = new THREE.Box3().setFromObject(engine), size = box.getSize(new THREE.Vector3());
+  engine.position.copy(box.getCenter(new THREE.Vector3())).negate(); moving.baseY = engine.position.y;
+  camera.userData.fit = size.length() * .5;
+  frame(new THREE.Vector3(-.62, .42, .9));
+}
+
+// Andrew's monotone chain; collinear points dropped
+function hull(p) {
+  p = [...p].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = (q) => { const h = []; for (const c of q) { while (h.length > 1) { const [a, b] = h.slice(-2); if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 1e-9) break; h.pop(); } h.push(c); } h.pop(); return h; };
+  return [...half(p), ...half([...p].reverse())];
+}
+
+const spread = () => 1 + .45 * state.apart;
+let zoom = 1;
+function frame(dir = camera.position.clone()) {
+  const narrow = Math.min(1, camera.aspect);
+  camera.position.copy(dir.normalize().multiplyScalar(camera.userData.fit * spread() * zoom / Math.sin(rad(camera.fov / 2)) / narrow * .82));
+}
+
+// ---- move everything to the current crank angle
+const dummy = new THREE.Object3D();
+function pose() {
+  const { crank, apart } = state;
+  moving.crank.rotation.x = rad(crank); moving.crank.position.y = -1.9 * apart;
+  engine.position.y = moving.baseY - apart * (4.1 * Math.cos(rad(spec.bank[0])) - 2.6) / 2; // keep the spread-out parts centred
+  moving.sump.position.y = -1.75 - 3.4 * apart;
+  moving.heads.forEach((h) => { h.position.y = 3 * apart; });
+  moving.cams.forEach((c) => { c.position.y = 4.1 * apart; });
+  moving.gears.forEach((g) => { g.rotation.x = rad(crank / 2); });
+  for (const m of moving.cyl) {
+    const c = E.cycle(spec, m.i, crank);
+    if (m.kind === 'valve') {
+      const d = E.lift(c, m.peak);
+      m.v.position.y = DECK - d; m.s.scale.y = (.52 - d) / .52;
+      m.lobe.rotation.x = PI + rad((c - m.peak) / 2);
+    } else {
+      const s = E.slider(c), up = 2.4 * apart, crown = s.y + .45;
+      m.piston.position.y = s.y + up;
+      m.rod.position.set(m.rod.position.x, s.pinY + up, s.pinZ); m.rod.rotation.x = s.lean;
+      m.gas.visible = apart < .02; m.gas.position.y = crown; m.gas.scale.y = DECK - crown; m.gas.material = gasMats[E.stroke(c)];
+      m.spark.visible = apart < .02 && (c < 14 || c > 708);
+    }
+  }
+  for (const { links, loop, at, total, n } of moving.chains) {
+    links.visible = apart < .02;
+    // the loop runs anticlockwise in (z, y), opposite to a rising crank angle
+    for (let k = 0, j; k < n; k++) {
+      const s = E.mod((k * total) / n - rad(crank) * GEAR, total);
+      j = at.findIndex((v) => v > s); const [a, b] = [loop[j - 1], loop[j]], t = (s - at[j - 1]) / (at[j] - at[j - 1]);
+      dummy.position.set(0, a[1] + (b[1] - a[1]) * t, a[0] + (b[0] - a[0]) * t);
+      dummy.rotation.x = Math.atan2(b[0] - a[0], b[1] - a[1]) + PI / 2; dummy.updateMatrix(); links.setMatrixAt(k, dummy.matrix);
+    }
+    links.instanceMatrix.needsUpdate = true;
+  }
+  $('head').style.left = `${(E.mod(crank, 720) / 720) * 100}%`;
+  if (document.activeElement !== $('crank') || state.playing) $('crank').value = E.mod(crank, 720);
+  document.querySelectorAll('#rows b').forEach((b, i) => { b.textContent = STROKES[E.stroke(E.cycle(spec, i, crank))]; });
+}
+
+// ---- part selection and casing
+function paint() {
+  for (const [k, m] of Object.entries(mats)) {
+    const casing = CASING.includes(k), on = state.part === k, faded = state.part && !on;
+    m.emissive.set(on ? 0xe2341d : 0); m.emissiveIntensity = on ? .55 : 0;
+    const o = casing ? (on ? Math.max(state.casing, .55) : faded ? Math.min(state.casing, .08) : state.casing) : faded ? .22 : 1;
+    m.transparent = o < 1; m.opacity = o; m.depthWrite = o === 1; m.visible = o > 0; m.needsUpdate = true;
+  }
+}
+function select(part) {
+  state.part = part || null; paint();
+  const p = PARTS[part];
+  $('pname').textContent = p ? p[3] : spec.name; $('ptext').textContent = p ? p[4] : spec.blurb;
+  $('pmore').hidden = $('clear').hidden = !p; $('pick').value = part || '';
+  if (p) { $('pwith').textContent = p[5]; $('pfail').textContent = p[6]; }
+}
+const ray = new THREE.Raycaster(); let down;
+renderer.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), camera);
+  const hits = ray.intersectObject(engine).filter((h) => h.object.visible && h.object.userData.part && h.object.material.visible);
+  const see = state.casing < 1; // look through a clear casing, unless there is nothing behind it
+  select((hits.find((h) => !see || !CASING.includes(h.object.userData.part)) || hits[0])?.object.userData.part);
+});
+
+// ---- controls
+const setPlay = (on) => { state.playing = on; $('play').textContent = on ? 'Pause' : 'Play'; };
+$('play').onclick = () => setPlay(!state.playing);
+$('speed').oninput = (e) => { state.rpm = +e.target.value; $('rpm').textContent = `${state.rpm} rpm`; };
+$('explode').oninput = (e) => { state.apart = e.target.value / 100; frame(); };
+$('crank').oninput = (e) => { setPlay(false); state.crank = +e.target.value; };
+$('zin').onclick = () => { zoom = Math.max(.35, zoom * .8); frame(); };
+$('zout').onclick = () => { zoom = Math.min(1.6, zoom * 1.25); frame(); };
+$('clear').onclick = () => { select(); $('pick').focus(); };
+$('pick').innerHTML = '<option value="">Whole engine</option>' + Object.entries(PARTS).map(([k, p]) => `<option value="${k}">${p[3]}</option>`).join('');
+$('pick').onchange = (e) => select(e.target.value);
+$('casing').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; state.casing = +b.dataset.v; for (const o of $('casing').children) o.setAttribute('aria-pressed', o === b); paint(); };
+$('key').innerHTML = STROKES.map((s, i) => `<span><i style="background:${COLOURS[i]}"></i>${s}</span>`).join('');
+$('strokes').innerHTML = [2, 3, 0, 1].map((i) => `<button data-i="${i}" style="background:${COLOURS[i]}"><h3>${STROKES[i]}</h3><span>${STROKE_TEXT[i]}</span><u>Show it in cylinder 1</u></button>`).join('');
+$('strokes').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; setPlay(false); state.crank = b.dataset.i * 180 + 70; stage.scrollIntoView({ block: 'center' }); };
+$('tabs').innerHTML = Object.entries(ENGINES).map(([k, e]) => `<button data-k="${k}">${e.name}</button>`).join('');
+$('tabs').onclick = (e) => { const k = e.target.dataset.k; if (k) location.hash = k; };
+
+// each engine has its own link (#v8), so a book page can point straight at it
+function show() {
+  const key = Object.hasOwn(ENGINES, location.hash.slice(1)) ? location.hash.slice(1) : 'i4';
+  build(key); select(state.part);
+  for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.k === key);
+  renderer.domElement.setAttribute('aria-label', `3D model of a ${spec.name} engine`);
+  $('ctitle').textContent = `${spec.name} firing order: ${spec.order.join('-')}`;
+  const stops = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => `${COLOURS[k % 4]} ${k * 12.5}% ${(k + 1) * 12.5}%`).join();
+  $('rows').innerHTML = spec.bank.map((_, i) => `<div class="cyl"><span>${i + 1} <b></b></span><div class="bar"><div style="background:linear-gradient(90deg,${stops});margin-left:${(E.fireAt(spec, i) / 720 - 1) * 100}%"></div></div></div>`).join('');
+}
+addEventListener('hashchange', show);
+
+const size = () => { const { clientWidth: w, clientHeight: h } = stage; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); if (engine) frame(); };
+size(); show(); setPlay(state.playing); $('speed').oninput({ target: $('speed') });
+new ResizeObserver(size).observe(stage);
+$('msg').hidden = true;
+let last = performance.now();
+renderer.setAnimationLoop((now) => {
+  if (state.playing) state.crank = E.mod(state.crank + Math.min(now - last, 100) * state.rpm * .006, 1440);
+  last = now; pose(); orbit.update(); renderer.render(scene, camera);
+});
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>
